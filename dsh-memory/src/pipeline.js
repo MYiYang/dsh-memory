@@ -21,6 +21,7 @@ import {
 import { buildDedupePrompt, buildExtractionPrompt, parseDedupe, parseExtraction, withCandidates, applyDecisions } from './extract.js'
 import { addMeta, setMeta } from './store.js'
 import { runPersona, runScenes } from './consolidate.js'
+import { clipHead } from './text.js'
 
 /** Defaults for one extraction batch. */
 export const PIPELINE_DEFAULTS = {
@@ -195,7 +196,7 @@ export function createPipeline(options) {
           at: now(),
           chars: response.text.length,
           finish: response.reason ?? null,
-          head: response.text.slice(0, 1_200),
+          head: clipHead(response.text, 1_200, ''),
         }),
       )
       return { skipped: true, reason: parsed.reason, discarded }

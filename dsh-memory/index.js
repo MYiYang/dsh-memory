@@ -54,6 +54,8 @@ import { generateKey } from './src/sync/crypto.js'
 import { createApiRoute, MemoryApiError } from './src/api.js'
 import { createSyncEngine } from './src/sync/engine.js'
 import { browseMemories, createMemory, deleteMemories, getMemory, listMemories, updateMemory } from './src/data.js'
+import { clipHead, toWellFormed } from './src/text.js'
+import { repairSessionSurface, REPAIR_MAX_SURFACE_EVENTS } from './src/session-repair.js'
 
 export const name = 'memory'
 export const inject = ['tools', 'agents', 'sessions']
@@ -93,7 +95,7 @@ function contextMessage(text) {
   return {
     id: randomUUID(),
     role: 'user',
-    content: [{ type: 'text', text }],
+    content: [{ type: 'text', text: toWellFormed(text) }],
     source: { kind: 'plugin:dsh-memory', form: 'recall' },
   }
 }
@@ -544,10 +546,53 @@ export function apply(ctx, rawConfig) {
   const stateOf = (sessionId) => {
     let state = sessions.get(sessionId)
     if (state === undefined) {
-      state = { turn: 0, userText: '', assistantText: '', tools: [], seq: null, injectedTurn: -1, globalIds: new Set(), stableInjected: false }
+      state = { turn: 0, userText: '', assistantText: '', tools: [], seq: null, injectedTurn: -1, globalIds: new Set(), stableInjected: false, repairChecked: false, repairAttempts: 0 }
       sessions.set(sessionId, state)
     }
     return state
+  }
+
+  /**
+   * Repair old plugin-owned memory context through DSH's append-only surface
+   * replacement. Normal sessions pay one bounded read and write nothing.
+   * @param {any} session
+   * @param {AbortSignal|undefined} signal
+   */
+  const repairSessionContext = async (session, signal) => {
+    if (!config.repairPoisonedContext) return
+    const state = stateOf(session.id)
+    if (state.repairChecked || state.repairAttempts >= 3) return
+    const query = safeService(ctx, 'sessionQuery')
+    if (query === undefined || query === null || typeof query.readSurface !== 'function') return
+    if (Number.isSafeInteger(session?.seq) && session.seq > REPAIR_MAX_SURFACE_EVENTS) {
+      state.repairChecked = true
+      log('debug', `unicode repair skipped: raw log too large (${session.seq} events)`)
+      return
+    }
+    state.repairAttempts += 1
+    try {
+      const result = await repairSessionSurface(session, (id) => query.readSurface(id), {
+        signal,
+        maxSurfaceEvents: REPAIR_MAX_SURFACE_EVENTS,
+      })
+      if (signal?.aborted === true || result.reason === 'aborted') return
+      if (result.reason === 'surface-too-large' || result.reason === 'append-unavailable') {
+        state.repairChecked = true
+        log('debug', `unicode repair skipped: ${result.reason}`)
+        return
+      }
+      if (!result.ok) {
+        const detail = result.error instanceof Error ? `: ${result.error.message}` : ''
+        log('debug', `unicode repair failed: ${result.reason ?? 'unknown'}${detail}`)
+        if (state.repairAttempts >= 3) log('warn', 'unicode repair paused after 3 attempts; session context may still contain invalid Unicode')
+        return
+      }
+      if (result.repaired > 0) log('info', `unicode repair: replaced ${result.repaired} poisoned memory-context message(s)`)
+      if (result.remaining === 0) state.repairChecked = true
+    } catch (error) {
+      log('debug', `unicode repair unavailable: ${error instanceof Error ? error.message : String(error)}`)
+      if (state.repairAttempts >= 3) log('warn', 'unicode repair paused after 3 attempts; session context may still contain invalid Unicode')
+    }
   }
 
   // ── Capture: fold session events into one episode + one L0 turn ───────────
@@ -652,6 +697,9 @@ export function apply(ctx, rawConfig) {
       // step 1 carries the human prompt; a turn opened by cron/compaction has none
       if (!isHumanTurn(messages)) return decision
 
+      await repairSessionContext(session, signal)
+      if (signal?.aborted === true) return decision
+
       const query = userTextOf(messages, session)
       const project = projectOf(session)
       const sections = []
@@ -754,7 +802,7 @@ export function apply(ctx, rawConfig) {
 
       state.injectedTurn = turn
       if (sections.length === 0) return decision
-      return { kind: 'enter', messages: [...decision.messages, contextMessage(sections.join('\n\n'))] }
+      return { ...decision, messages: [...decision.messages, contextMessage(sections.join('\n\n'))] }
     } catch (error) {
       log('warn', `recall failed: ${error instanceof Error ? error.message : String(error)}`)
       return decision
@@ -929,7 +977,7 @@ export function apply(ctx, rawConfig) {
             vector.provider === 'openai'
               ? ` sem=${vector.embedded}/${vector.total}` +
                 (vector.tag === null ? '' : ` model=${vector.tag}`) +
-                (vector.lastError === null ? '' : ` semError=${JSON.stringify(String(vector.lastError).slice(0, 80))}`)
+                (vector.lastError === null ? '' : ` semError=${JSON.stringify(clipHead(vector.lastError, 80, ''))}`)
               : ''
           // `l3` is the last persona decision (trigger reason / gate label / unchanged /
           // written); in `jev` mode the gate hit ratio rides along, so a gate that

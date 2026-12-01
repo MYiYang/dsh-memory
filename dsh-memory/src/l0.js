@@ -9,6 +9,8 @@
  * @module dsh-memory/l0
  */
 
+import { clipHead } from './text.js'
+
 /** Per-turn caps for the archive; large enough to keep evidence, small enough to bound the DB. */
 export const L0_CAPS = { user: 12_000, assistant: 16_000, transcript: 8_000 }
 
@@ -19,9 +21,7 @@ export const L0_CAPS = { user: 12_000, assistant: 16_000, transcript: 8_000 }
  * @returns {string}
  */
 export function clip(value, limit) {
-  const text = String(value ?? '')
-  if (text.length <= limit) return text
-  return text.slice(0, Math.max(0, limit - 1)) + '…'
+  return clipHead(value, limit)
 }
 
 /**

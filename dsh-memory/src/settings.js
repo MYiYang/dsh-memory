@@ -79,6 +79,7 @@ export function resolveConfig(raw) {
     maxChars: number(config.maxChars, 1400, 200, 8000),
     minScore: number(config.minScore, 0.2, 0, 1),
     capture: config.capture !== false,
+    repairPoisonedContext: config.repairPoisonedContext !== false,
     injectGlobalFacts: config.injectGlobalFacts !== false,
     scope: config.scope === 'global' ? 'global' : 'project',
     stableMaxChars: number(config.stableMaxChars, 1800, 300, 6000),

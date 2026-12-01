@@ -16,6 +16,7 @@ import { VECTOR_MODEL, embed, packVector } from './vector.js'
 import { backfillFeatureIndex, ensureFeatureIndexModel, indexMemoryFeatures } from './feature-index.js'
 import { ensureEmbeddingSchema } from './embedding-store.js'
 import { ensureSyncSchema } from './sync/schema.js'
+import { clipHead } from './text.js'
 
 /** Schema version; bump when the layout changes and add a migration step. */
 export const SCHEMA_VERSION = 6
@@ -402,7 +403,7 @@ export function saveMemory(db, input, now = Date.now()) {
   // instead of silently losing it.
   const scope = input.scope === 'project' && input.project ? 'project' : 'global'
   const project = scope === 'project' ? (input.project ?? null) : null
-  const title = String(input.title ?? deriveTitle(text)).slice(0, 200)
+  const title = clipHead(input.title ?? deriveTitle(text), 200, '')
   const tags = JSON.stringify(Array.isArray(input.tags) ? input.tags.slice(0, 20).map(String) : [])
   const hash = textHash(text)
   const existing = db.prepare('SELECT id FROM memory WHERE hash = ?').get(hash)
@@ -455,7 +456,7 @@ export function saveMemory(db, input, now = Date.now()) {
 export function deriveTitle(text) {
   const firstLine = String(text).split(/\r?\n/).find((line) => line.trim() !== '') ?? ''
   const sentence = firstLine.split(/(?<=[。！？.!?])\s*/)[0] ?? firstLine
-  return sentence.trim().slice(0, 80)
+  return clipHead(sentence.trim(), 80, '')
 }
 
 /**

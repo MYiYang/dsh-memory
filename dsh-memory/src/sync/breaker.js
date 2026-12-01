@@ -11,6 +11,8 @@
  * @module dsh-memory/sync/breaker
  */
 
+import { clipHead, toWellFormed } from '../text.js'
+
 /** @typedef {'closed' | 'open' | 'half-open'} BreakerState */
 
 /** Failure kinds that count toward tripping. */
@@ -55,7 +57,7 @@ export function createBreaker(options = {}) {
   let failures = Number(loaded?.failures ?? 0)
   let openedAt = Number(loaded?.openedAt ?? 0)
   let backoffMs = Number(loaded?.backoffMs ?? baseMs)
-  let lastError = String(loaded?.lastError ?? '')
+  let lastError = toWellFormed(loaded?.lastError)
   let firstFailureAt = 0
   let probes = 0
 
@@ -107,7 +109,7 @@ export function createBreaker(options = {}) {
      */
     failure(error) {
       const kind = classifyFailure(error)
-      lastError = String(error?.code ?? error?.message ?? 'error').slice(0, 120)
+      lastError = clipHead(error?.code ?? error?.message ?? 'error', 120, '')
       if (!TRIPPING.has(kind)) {
         // Configuration / data problems are states, not a reason to back off.
         persist()

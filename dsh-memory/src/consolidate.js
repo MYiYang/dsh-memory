@@ -10,6 +10,7 @@ import { addMeta, getMeta, setMeta } from './store.js'
 import { getPersona, listScenes, pruneScenes, putPersona, upsertScene } from './profile.js'
 import { parseJsonLoose } from './extract.js'
 import { createDecisionProvider, DecisionProviderError } from './decision.js'
+import { clipHead, hasLoneSurrogate, isGraphemeBoundary, toWellFormed } from './text.js'
 
 export const SCENE_SYSTEM = [
   '你是场景归并器。把一批事实归并成一个简洁的场景块。',
@@ -105,7 +106,7 @@ export const CONSOLIDATE_LIMITS = {
 /** Clamp a string for a prompt line. */
 function clip(value, limit) {
   const text = String(value ?? '').replace(/\s+/g, ' ').trim()
-  return text.length <= limit ? text : text.slice(0, limit - 1) + '…'
+  return clipHead(text, limit)
 }
 
 /**
@@ -289,9 +290,17 @@ export function applyPersonaPatch(body, edits) {
       misses.push({ reason: 'empty-old' })
       continue
     }
+    if (hasLoneSurrogate(old) || hasLoneSurrogate(next)) {
+      misses.push({ reason: 'invalid-unicode', old: clip(old, 80) })
+      continue
+    }
     const at = text.indexOf(old)
     if (at === -1) {
       misses.push({ reason: 'not-found', old: clip(old, 80) })
+      continue
+    }
+    if (!isGraphemeBoundary(text, at) || !isGraphemeBoundary(text, at + old.length)) {
+      misses.push({ reason: 'split-grapheme', old: clip(old, 80) })
       continue
     }
     text = text.slice(0, at) + next + text.slice(at + old.length)
@@ -629,7 +638,7 @@ export function buildPersonaCompressPrompt(body, limit) {
  * @returns {{ text: string, trimmed: boolean }}
  */
 export function trimPersonaBody(body, limit) {
-  const text = String(body ?? '').trim()
+  const text = toWellFormed(body).trim()
   const max = Math.max(1, Math.floor(limit))
   if (text.length <= max) return { text, trimmed: false }
 
@@ -663,7 +672,7 @@ export function trimPersonaBody(body, limit) {
     used += cost
   }
   let out = kept.join('\n').trim()
-  if (out === '') out = text.slice(0, Math.max(0, max - 1)).trim()
+  if (out === '') out = clipHead(text, Math.max(0, max - 1), '').trim()
   return { text: `${out}…`, trimmed: true }
 }
 
@@ -708,7 +717,7 @@ async function askJson(llm, prompt, options = {}) {
     error: response?.error ?? null,
     reason: response?.reason ?? null,
     chars: text.length,
-    head: text.slice(0, 240),
+    head: clipHead(text, 240, ''),
   }
 }
 
@@ -887,7 +896,7 @@ export async function runScenes(db, llm, config = {}, ctx = {}) {
       continue
     }
     const summary = value && typeof value.summary === 'string' ? clip(value.summary, 120) : ''
-    const body = value && typeof value.body === 'string' ? String(value.body).trim() : ''
+    const body = value && typeof value.body === 'string' ? toWellFormed(value.body).trim() : ''
     if (summary === '' && body === '') {
       failed += 1
       skipped += 1

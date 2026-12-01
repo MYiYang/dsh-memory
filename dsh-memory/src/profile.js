@@ -8,6 +8,8 @@
  * @module dsh-memory/profile
  */
 
+import { clipHead } from './text.js'
+
 /**
  * Decay one heat value by age; `halfLifeDays` is when it halves.
  * @param {number} heat
@@ -122,7 +124,7 @@ export function sceneNavigation(db, options = {}) {
   let used = 0
   for (const scene of listScenes(db, { ...options, limit: options.limit ?? 8 })) {
     const summary = String(scene.summary ?? '').replace(/\s+/g, ' ').trim()
-    const line = `- ${scene.name}（热度 ${scene.effectiveHeat.toFixed(1)}${scene.fact_count ? `，${scene.fact_count} 条` : ''}）${summary ? `: ${summary.slice(0, 80)}` : ''}`
+    const line = `- ${scene.name}（热度 ${scene.effectiveHeat.toFixed(1)}${scene.fact_count ? `，${scene.fact_count} 条` : ''}）${summary ? `: ${clipHead(summary, 80, '')}` : ''}`
     if (used + line.length > maxChars && lines.length > 0) break
     lines.push(line)
     used += line.length + 1

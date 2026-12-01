@@ -15,6 +15,8 @@
  * @module dsh-memory/api
  */
 
+import { hasLoneSurrogate, toWellFormed } from './text.js'
+
 /** Route family; the method name is the last path segment. */
 export const API_PREFIX = '/memory/api'
 
@@ -67,7 +69,7 @@ const JSON_HEADERS = {
  * @param {unknown} value
  */
 function writeJson(res, status, value) {
-  const body = JSON.stringify(value)
+  const body = JSON.stringify(value, (_key, item) => typeof item === 'string' && hasLoneSurrogate(item) ? toWellFormed(item) : item)
   res.writeHead(status, { ...JSON_HEADERS, 'content-length': Buffer.byteLength(body) })
   res.end(body)
 }

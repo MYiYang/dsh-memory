@@ -364,6 +364,8 @@ const model    = config.extraction.model    || selection?.model
   `<memory_context type="dynamic">` 命中事实 `</memory_context>`，≤ 1400 字。
 - 两段同一条消息发送（`source.kind='plugin:dsh-memory'`）；预算独立、互不挤占。
 - 同一 turn 只注入一次；子 agent / 定时任务跳过。
+- Unicode 裁剪统一走 `src/text.js`：预算仍按 UTF-16 code unit 计，但只在 extended grapheme 边界落刀；新注入与插件 Prompt 出口再做 well-formed 兜底，旧 JSON 包装列在 API 输出前兜底。
+- 旧会话修复默认开启（`repairPoisonedContext`）：pre-step 用 `sessionQuery.readSurface()` 找当前 surface 中 `source.kind='plugin:dsh-memory'` 的坏 `user/message`，批量 append `surfaceOp.replace`；旧事件保留，人类 transcript 不新增行，replay/fork/resume 一致。正常会话只做一次有界读，零修复写入。
 
 ---
 
@@ -395,6 +397,7 @@ const model    = config.extraction.model    || selection?.model
     maxChars: 1400
     minScore: 0.2
     capture: true
+    repairPoisonedContext: true
     injectGlobalFacts: true
     scope: project
     layers: { l0: true, l1: true, l2: true, l3: true }

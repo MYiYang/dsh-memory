@@ -8,6 +8,7 @@
  * @module dsh-memory/capture
  */
 import { saveMemory, textHash } from './store.js'
+import { clipHead } from './text.js'
 
 /** Per-turn character caps (episode text / user text / assistant text). */
 export const TURN_CAPS = { episode: 2400, user: 1200, assistant: 1200 }
@@ -62,8 +63,7 @@ export function extractText(content) {
  */
 export function clip(text, limit) {
   const value = String(text ?? '').trim()
-  if (value.length <= limit) return value
-  return value.slice(0, Math.max(0, limit - 1)) + '…'
+  return clipHead(value, limit)
 }
 
 /**
@@ -131,7 +131,7 @@ export function captureTurn(db, turn) {
  */
 export function firstLine(text) {
   const line = String(text ?? '').split(/\r?\n/).find((value) => value.trim() !== '') ?? ''
-  return line.trim().slice(0, 80)
+  return clipHead(line.trim(), 80, '')
 }
 
 /**

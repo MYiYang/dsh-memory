@@ -25,6 +25,7 @@
  * @module dsh-memory/embedding
  */
 import { VECTOR_DIMS, VECTOR_MODEL, embed as embedLexical } from './vector.js'
+import { clipHead } from './text.js'
 
 /** Providers the settings enum accepts. */
 export const PROVIDERS = /** @type {const} */ (['hash', 'openai'])
@@ -426,7 +427,7 @@ function createRemoteClient(config = {}, deps = {}) {
     if (!response.ok) {
       let body = ''
       try {
-        body = String(await response.text()).slice(0, MAX_ERROR_BODY).replace(/\s+/g, ' ').trim()
+        body = clipHead(await response.text(), MAX_ERROR_BODY, '').replace(/\s+/g, ' ').trim()
       } catch {
         body = ''
       }

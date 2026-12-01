@@ -23,6 +23,7 @@ import { MemoryApiError } from './api.js'
 import { KINDS, deriveTitle, textHash } from './store.js'
 import { VECTOR_MODEL, embed, packVector } from './vector.js'
 import { indexMemoryFeatures } from './feature-index.js'
+import { toWellFormed } from './text.js'
 
 /** Rows per page when the caller does not say. */
 export const PAGE_SIZE = 20
@@ -81,11 +82,11 @@ function clampInt(value, fallback, min, max) {
  * @returns {string[]}
  */
 export function parseTags(raw) {
-  if (Array.isArray(raw)) return raw.map(String).filter((tag) => tag !== '')
+  if (Array.isArray(raw)) return raw.map((tag) => toWellFormed(String(tag))).filter((tag) => tag !== '')
   if (typeof raw !== 'string' || raw.trim() === '') return []
   try {
     const parsed = JSON.parse(raw)
-    if (Array.isArray(parsed)) return parsed.map(String).filter((tag) => tag !== '')
+    if (Array.isArray(parsed)) return parsed.map((tag) => toWellFormed(String(tag))).filter((tag) => tag !== '')
   } catch {
     /* a malformed column degrades to "no tags" instead of failing the page */
   }
@@ -145,7 +146,7 @@ export function normalizeTags(value) {
     if (typeof item !== 'string' && typeof item !== 'number') {
       throw new MemoryApiError('bad-request', 'tags must be an array of strings')
     }
-    const tag = String(item).trim()
+    const tag = toWellFormed(String(item)).trim()
     if (tag === '') continue
     if (tag.length > MAX_TAG_CHARS) {
       throw new MemoryApiError('bad-request', `each tag may have at most ${MAX_TAG_CHARS} characters`)

@@ -32,6 +32,7 @@ import { createBreaker, classifyFailure } from './breaker.js'
 import { historyKey, l0Key, personaKey, sceneKey } from './keys.js'
 import { collectDirtyEmbOps, embStats, localEmbKeys, markEmbUploaded, normalizeCodec, readEmbPage } from './vectors.js'
 import { getSyncMeta, listTombstones, pruneTombstones, setSyncEnabled, setSyncMeta, SYNC_SCHEMA_VERSION } from './schema.js'
+import { clipHead, toWellFormed } from '../text.js'
 
 /**
  * @typedef {{
@@ -144,7 +145,7 @@ export function createSyncEngine(options) {
    */
   function recordFailure(error, phase) {
     const kind = classifyFailure(error)
-    const message = String(error?.message ?? error ?? 'error').slice(0, 300)
+    const message = clipHead(error?.message ?? error ?? 'error', 300, '')
     log('warn', `sync ${phase} failed (${kind}): ${message}`)
     try {
       db.prepare("INSERT OR REPLACE INTO sync_state(key, value) VALUES ('last_error', ?)").run(JSON.stringify({ at: now(), phase, kind, message }))
@@ -1367,6 +1368,10 @@ export function createSyncEngine(options) {
       try {
         const raw = readState('last_error')
         error = raw === '' ? null : JSON.parse(raw)
+        if (typeof error === 'string') error = toWellFormed(error)
+        else if (error !== null && typeof error === 'object' && !Array.isArray(error)) {
+          error = { ...error, ...(typeof error.message === 'string' ? { message: toWellFormed(error.message) } : {}) }
+        }
       } catch {
         error = null
       }

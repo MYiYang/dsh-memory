@@ -9,6 +9,8 @@
  * @module dsh-memory/llm
  */
 
+import { toWellFormed } from './text.js'
+
 /**
  * Safely read an optional Cordis service (`ctx.get` may throw in odd scopes).
  * @param {any} ctx
@@ -101,8 +103,8 @@ export function createLlmClient(ctx, config = {}, log = () => {}) {
       const options = {
         provider,
         model,
-        system: String(request.system ?? ''),
-        messages: [{ role: 'user', content: [{ type: 'text', text: String(request.user ?? '') }] }],
+        system: toWellFormed(request.system),
+        messages: [{ role: 'user', content: [{ type: 'text', text: toWellFormed(request.user) }] }],
         maxTokens,
         signal: controller.signal,
       }

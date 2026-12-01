@@ -9,6 +9,7 @@
  * @module dsh-memory/extract
  */
 import { applyDecision, decideHeuristically, findCandidates, normalizeKind, clampPriority } from './l1.js'
+import { clipHead } from './text.js'
 
 /** Hard caps for one extraction batch. */
 export const EXTRACT_LIMITS = { memories: 10, text: 400, scene: 40, candidates: 4 }
@@ -58,7 +59,7 @@ export const DEDUPE_SYSTEM = [
  */
 function clip(value, limit) {
   const text = String(value ?? '').replace(/\s+/g, ' ').trim()
-  return text.length <= limit ? text : text.slice(0, Math.max(0, limit - 1)) + '…'
+  return clipHead(text, limit)
 }
 
 /**
@@ -471,7 +472,7 @@ export function buildDedupePrompt(plan) {
     candidates: entry.candidates.map((row) => ({
       id: Number(row.id),
       kind: row.kind,
-      text: String(row.text ?? '').slice(0, 200),
+      text: clipHead(row.text, 200, ''),
     })),
   }))
   return {

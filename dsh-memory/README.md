@@ -27,6 +27,8 @@
 原则：**记忆是上下文，不是指令**。注入块明确标注「可能过时、仅参考、不要复述」；
 **不是每轮都调 LLM**——阈值 + idle 把成本摊薄；LLM 失败降级为「不记忆」，绝不影响会话。
 
+Unicode 安全：host 侧持久化、Prompt 与注入文本裁剪按 extended grapheme 边界落刀，不再拆开代理对、国旗、ZWJ 或组合符；UI 与诊断脚本暂不在本轮范围。旧 JSON 包装列在 API 输出前做孤立代理项兜底。旧会话里已被截坏的 `plugin:dsh-memory` 注入消息，会在下一轮对话前通过 append-only surface replacement 无感修复；不改写旧事件、不改记忆库真相表。可用 loader 配置 `repairPoisonedContext: false` 关闭。
+
 ## 安装
 
 随包发布，**装插件就装了技能**。三条路径任选，完整步骤、参数表、故障表见 [INSTALL.md](INSTALL.md)：
@@ -67,6 +69,7 @@
     maxChars: 1400              # 动态段字符预算
     minScore: 0.2
     capture: true               # 是否保留 episode（v1 兼容）
+    repairPoisonedContext: true # 旧会话坏 memory_context 无感修复（append-only）
     injectGlobalFacts: true
     scope: project
     stableMaxChars: 1800        # stable 段（长期约定 + 画像 + 场景导航）字符预算

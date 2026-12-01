@@ -25,6 +25,7 @@
  * @module dsh-memory/decision
  */
 import { parseJsonLoose } from './extract.js'
+import { toWellFormed } from './text.js'
 
 /** Provider type names share the upstream shape: lower-case, short. */
 export const DECISION_PROVIDER_NAME_RE = /^[a-z][a-z0-9_-]{0,31}$/
@@ -275,8 +276,10 @@ export function createHttpDecisionProvider(params = {}, deps = {}) {
       for (const question of questions) {
         questionsPayload[question.id] = {
           type: 'choice',
-          instructions: question.instructions,
-          criteria: question.criteria,
+          instructions: toWellFormed(question.instructions),
+          criteria: Object.fromEntries(
+            Object.entries(question.criteria ?? {}).map(([label, description]) => [label, description === null ? null : toWellFormed(description)]),
+          ),
         }
       }
       const controller = new AbortController()
@@ -290,7 +293,7 @@ export function createHttpDecisionProvider(params = {}, deps = {}) {
         response = await fetcher(endpoint, {
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
-          body: JSON.stringify({ model, state, questions: questionsPayload }),
+          body: JSON.stringify({ model, state: toWellFormed(state), questions: questionsPayload }),
           signal: controller.signal,
         })
       } catch (error) {

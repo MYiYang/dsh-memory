@@ -22,6 +22,7 @@ import { KIND_WEIGHTS, getByIds, searchFts, searchLike, touchMemories } from './
 import { VECTOR_MODEL, cosine, embed, unpackVector } from './vector.js'
 import { DEFAULT_FEATURE_LIMIT, candidateMemoryIds } from './feature-index.js'
 import { hasEmbeddingTable, loadEmbeddings, semanticCandidates } from './embedding-store.js'
+import { clipHead } from './text.js'
 
 /** Minimum cosine for a vector-only candidate to count as related. */
 const VECTOR_MIN_COSINE = 0.15
@@ -421,7 +422,7 @@ export function formatItem(row, options = {}) {
   const maxChars = options.maxChars ?? 320
   const date = new Date(row.updated_at ?? row.created_at ?? Date.now()).toISOString().slice(0, 10)
   const text = String(row.text ?? '').replace(/\s+/g, ' ').trim()
-  const clipped = text.length > maxChars ? text.slice(0, maxChars - 1) + '…' : text
+  const clipped = clipHead(text, maxChars)
   return `- [${date} · ${row.kind}] ${clipped}`
 }
 
@@ -459,7 +460,7 @@ export function renderMemoryBlock(items, options = {}) {
  */
 export function formatCoreItem(row, maxChars = 220) {
   const text = String(row.text ?? '').replace(/\s+/g, ' ').trim()
-  const clipped = text.length > maxChars ? text.slice(0, maxChars - 1) + '…' : text
+  const clipped = clipHead(text, maxChars)
   const badge = row.pinned ? '【置顶】' : row.kind === 'instruction' ? '【规则】' : '【偏好】'
   return `- ${badge}${clipped}`
 }
@@ -491,7 +492,7 @@ export function renderStableBlock(options = {}) {
   const push = (section) => {
     const room = maxChars - used
     if (room < 60) return false
-    const clipped = section.length > room ? section.slice(0, Math.max(0, room - 1)) + '…' : section
+    const clipped = clipHead(section, room)
     parts.push(clipped)
     used += clipped.length + 1
     return clipped === section
@@ -512,7 +513,7 @@ export function renderStableBlock(options = {}) {
       cost = next
     }
     let section = `### 长期约定（每轮都要遵守，优先级最高）\n${lines.join('\n')}`
-    if (section.length > coreBudget) section = section.slice(0, Math.max(0, coreBudget - 1)) + '…'
+    if (section.length > coreBudget) section = clipHead(section, coreBudget)
     parts.push(section)
     used += section.length + 1
   }
